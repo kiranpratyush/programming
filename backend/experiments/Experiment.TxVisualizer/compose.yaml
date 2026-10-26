@@ -1,0 +1,17 @@
+name: txvisualizer
+services:
+  db:
+    image: postgres:18
+    container_name: txvisualizer-db
+    environment:
+      POSTGRES_PASSWORD: hello
+      POSTGRES_USER: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - txvisualizer_data:/var/lib/postgresql
+      - ./data/sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./data:/lab:ro
+
+volumes:
+  txvisualizer_data:

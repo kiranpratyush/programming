@@ -1,0 +1,136 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using Experiment.TxVisualizer.Models
+@inject TxnLabService lab
+
+<PageTitle>Postgres Tx Visualizer</PageTitle>
+
+<div class="board">
+    <div class="sessions">
+        <SessionPanel Session="sessionA" OnRun="sql => lab.RunAsync(sessionA, sql)" />
+        <SessionPanel Session="sessionB" OnRun="sql => lab.RunAsync(sessionB, sql)" />
+    </div>
+
+    <section class="timeline">
+        <h3>Timeline</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>time</th>
+                    <th>session</th>
+                    <th>sql</th>
+                    <th>status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (lab.TimeLine.Count == 0)
+                {
+                    <tr>
+                        <td colspan="4" class="empty">No statements run yet.</td>
+                    </tr>
+                }
+                @foreach (var step in lab.TimeLine)
+                {
+                    <tr>
+                        <td class="time">@step.At.ToString("HH:mm:ss.fff")</td>
+                        <td class="who">@step.Session</td>
+                        <td class="sql">@step.Sql</td>
+                        <td>
+                            <span
+                            class="status status-@step.Status.ToString().ToLowerInvariant()">@step.Status.ToString().ToLowerInvariant()</span>
+                            @if (step.Message is not null)
+                            {
+                                <span class="message">@step.Message</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <div class="inspectors">
+        <section class="inspector">
+            <h3>Locks added</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>pid</th>
+                        <th>locktype</th>
+                        <th>relation</th>
+                        <th>mode</th>
+                        <th>granted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (locks.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="5" class="empty">No locks held.</td>
+                        </tr>
+                    }
+                    @foreach (var l in locks)
+                    {
+                        <tr class="@(l.Granted ? "" : "waiting")">
+                            <td>@l.Pid</td>
+                            <td>@l.LockType</td>
+                            <td>@l.Relation</td>
+                            <td>@l.Mode</td>
+                            <td>@(l.Granted ? "yes" : "waiting")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+
+        <section class="inspector">
+            <h3>Row versions</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ctid</th>
+                        <th>xmin</th>
+                        <th>xmax</th>
+                        <th>data</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (rowVersions.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="4" class="empty">No tuples yet.</td>
+                        </tr>
+                    }
+                    @foreach (var r in rowVersions)
+                    {
+                        <tr class="@(r.Xmax == 0 ? "" : "dead")">
+                            <td>@r.Ctid</td>
+                            <td>@r.Xmin</td>
+                            <td>@r.Xmax</td>
+                            <td>@r.Data</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    </div>
+</div>
+
+@code {
+    private readonly List<LockRow> locks = [];
+    private readonly List<RowVersion> rowVersions = [];
+
+    private readonly SessionState sessionA = new SessionState { Name = "SessionA" };
+
+    private readonly SessionState sessionB = new SessionState { Name = "SessionB" };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await lab.StartAsync(sessionA, sessionB);
+            StateHasChanged();
+        }
+    }
+
+}

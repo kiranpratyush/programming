@@ -751,4 +751,206 @@ My idea: Always think is a set of attribute can exist outside of the table we ar
 
 
 
-Transaction and Isolation levels
+Transaction and Isolation levels (My Learning)
+### Isolation level
+Postgres Isolation Levels
+The 3 real levels
+Postgres accepts all 4 SQL-standard names but implements only 3. READ UNCOMMITTED = READ COMMITTED. Dirty reads never happen (MVCC).
+Default = READ COMMITTED.
+Level
+Snapshot taken
+Allows
+On same-row write conflict
+Read Committed
+At the start of every statement
+Non-repeatable reads, phantoms, lost updates (app-level read-modify-write)
+Waits, then re-checks WHERE on the new row version (EvalPlanQual). Updates if it still matches, else skips
+Repeatable Read
+At the first query of the txn (NOT at BEGIN)
+Write skew only. Phantoms are prevented (stricter than the SQL standard; this is snapshot isolation)
+Waits; if the other commits → 40001 could not serialize access due to concurrent update
+Serializable
+Same as RR
+Nothing (true serializability)
+SSI detects dangerous rw-dependency cycles → 40001
+
+Key gotchas
+RR snapshot is taken at the first statement, not BEGIN. BEGIN, wait 10s, SELECT → you see commits from those 10s.
+UPDATE ... SET bal = bal - 10 WHERE id=1 AND bal >= 10 is safe in Read Committed because of the WHERE re-check. App-side SELECT bal → compute → UPDATE SET bal = 20 is NOT safe (lost update / overdraft).
+Write skew (doctors on call): each txn checks "≥2 on call", each takes itself off a different row → 0 on call. RR lets it through (no same-row conflict). Lowest level that prevents it: Serializable.
+Postgres never retries for you. On 40001 (or deadlock 40P01), retry the whole transaction, because earlier reads drove decisions. Retry logic usually handles the whole SQLSTATE class 40.
+How Serializable works (SSI)
+Serializable Snapshot Isolation = MVCC snapshot reads + SIRead (predicate) locks that track what each txn read. They never block; they're bookkeeping.
+Optimistic: detects dangerous patterns at statement or commit time and aborts one txn. Can have false positives.
+Readers still don't block writers.
+READ ONLY DEFERRABLE
+BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE;
+Even a read-only txn can complete a serialization cycle (receipts/batch example: T1 inserts into batch X, T2 closes batch X, T3 report sees batch closed but misses T1's receipt → cycle T1→T2→T3→T1).
+DEFERRABLE: at the first query it waits until all concurrent serializable read-write txns finish and the snapshot is "safe" (retakes it if unsafe). After that: can never fail with 40001, takes no SIRead locks.
+Cost = possible wait at start. Use for long reports / pg_dump --serializable-deferrable. Only has an effect with SERIALIZABLE + READ ONLY.
+Backups and isolation
+Plain pg_dump uses Repeatable Read: consistent, never waits, never fails. DEFERRABLE is opt-in.
+DEFERRABLE only waits for serializable writers that are in flight at that moment. An app on Read Committed → no wait at all.
+Real DR on a hot DB = physical backups (pg_basebackup + WAL archiving / PITR, pgBackRest/Barman). No SQL transactions involved. pg_dump = logical export (migrations, single tables, major-version moves).
+FOR UPDATE vs Serializable (interview Q5)
+FOR UPDATE = pessimistic (lock first, others wait). Serializable = optimistic (run, detect, abort + retry).
+High contention → pessimistic (avoid a retry storm). Low contention / races hard to spot → Serializable.
+FOR UPDATE only locks rows that exist. It can't stop phantoms: room booking SELECT ... WHERE room=5 AND slot='3pm' FOR UPDATE returns 0 rows → nothing locked → double booking. Fixes: Serializable, a constraint (UNIQUE(room, slot) / EXCLUDE USING gist; the strongest option), or lock an always-existing parent row (rooms row).
+With FOR UPDATE you must find every race yourself; Serializable makes every txn safe at the cost of retries plus overhead.
+App-level "optimistic locking" in interviews usually means a version column: UPDATE ... SET version = version+1 WHERE id=? AND version=? → 0 rows = conflict, retry. Works under Read Committed.
+Interview line: "FOR UPDATE is pessimistic and only locks existing rows, so it can't stop phantoms like double booking. Serializable is optimistic and catches those via predicate tracking, at the cost of retries. High contention → pessimistic; low contention or hard-to-spot races → Serializable; where possible, a constraint."
+
+Claude's Ingest Note
+Summary: Postgres has 3 effective isolation levels. RR is snapshot isolation (prevents phantoms, allows write skew), Serializable is SSI (optimistic, needs retries), and DEFERRABLE gives long read-only txns failure-free safe snapshots. Potential links: [[2026-10-25-postgres-locks]], systems-study (The Art of PostgreSQL), DDIA ch. 7 (Transactions) Suggested next step: reproduce write skew + DEFERRABLE wait with two psql sessions
+
+### Postgres locks
+# Postgres Locks: Interview + Production Cheat Sheet
+
+## MVCC still uses locks
+
+MVCC only removes **reader ↔ writer** blocking (a `SELECT` reads an old version; a writer doesn't wait for readers). Still locked:
+
+- **Row locks:** writers block writers on the same row.
+- **Table locks:** every statement takes one.
+- **SIRead locks** (Serializable only): never block, just bookkeeping.
+- **Internal LWLocks / buffer pins:** microseconds; visible as wait events in `pg_stat_activity`.
+
+Row locks are **NOT** kept in the lock table. The locker's xid is stamped in the row's `xmax`, and a waiter waits on that transaction ID lock. So you can lock millions of rows with no lock-memory issue. See waiters via `pg_locks WHERE NOT granted`.
+
+## Table-level locks (the 5 that matter)
+
+| Lock | Taken by | Blocks |
+|---|---|---|
+| `ACCESS SHARE` | `SELECT` | only `ACCESS EXCLUSIVE` |
+| `ROW EXCLUSIVE` | `INSERT` / `UPDATE` / `DELETE` | `SHARE` and heavier (i.e. `CREATE INDEX`) |
+| `SHARE UPDATE EXCLUSIVE` | `VACUUM`, `ANALYZE`, `CREATE INDEX CONCURRENTLY`, `VALIDATE CONSTRAINT` | itself + heavier; not reads/writes |
+| `SHARE` | `CREATE INDEX` (non-concurrent) | writes (not reads) |
+| `ACCESS EXCLUSIVE` | `DROP`, `TRUNCATE`, most `ALTER TABLE`, `VACUUM FULL`, `CLUSTER` | everything, incl. `SELECT` |
+
+- Table locks are held until **transaction end**, not statement end.
+- `ACCESS SHARE` exists so nobody drops or alters the table mid-read.
+
+## Row-level locks
+
+| Lock | When |
+|---|---|
+| `FOR UPDATE` | `SELECT ... FOR UPDATE`, `DELETE`, `UPDATE` that changes key columns |
+| `FOR NO KEY UPDATE` | normal `UPDATE` that doesn't touch PK/unique key |
+| `FOR SHARE` | `SELECT ... FOR SHARE` |
+| `FOR KEY SHARE` | FK check on the parent row when inserting a child |
+
+- `FOR KEY SHARE` conflicts only with `FOR UPDATE`, so a child insert doesn't block a non-key `UPDATE` of the parent.
+- Modifiers: `NOWAIT` (error immediately), `SKIP LOCKED` (skip locked rows → job queues).
+
+## Advisory locks
+
+- `pg_try_advisory_lock(42)`: app-defined mutex (single-instance cron, one migration at a time).
+- `pg_advisory_xact_lock` releases at txn end; the session variant must be unlocked manually.
+- Avoid session advisory locks with PgBouncer transaction pooling.
+
+## Deadlocks
+
+- After waiting `deadlock_timeout` (default 1s), Postgres **checks for a cycle** (it is not a timeout) and aborts one txn with `40P01`.
+- The victim is not guaranteed → retry on both sides, and retry the **whole** txn.
+- **Real fix = consistent lock ordering; retry is only handling.**
+
+```sql
+SELECT * FROM accounts WHERE id IN (:from, :to) ORDER BY id FOR UPDATE;
+UPDATE accounts SET bal = bal - :amt WHERE id = :from;
+UPDATE accounts SET bal = bal + :amt WHERE id = :to;
+```
+
+- Without `FOR UPDATE`: plain `UPDATE`s lock in code order → deadlock possible → run the `UPDATE`s in id order in app code.
+- Read-then-write in app without `FOR UPDATE` → **lost update / overdraft (silent!)**. Fix: `FOR UPDATE`, or an atomic `UPDATE ... SET bal = bal - :amt WHERE id = ? AND bal >= :amt` + check rows affected.
+- Keep txns short; no network/API calls inside a txn.
+
+## Production scenarios
+
+### Migration took the app down
+A long query or `idle in transaction` session holds `ACCESS SHARE` → `ALTER TABLE` **queues** waiting for `ACCESS EXCLUSIVE` (it does NOT hold it) → new `SELECT`s queue behind the pending request.
+
+**Fix:** `SET lock_timeout = '3s'` + retry with backoff; check `pg_stat_activity` first; set `idle_in_transaction_session_timeout`.
+
+### Index build froze writes
+Use `CREATE INDEX CONCURRENTLY` (`SHARE UPDATE EXCLUSIVE`).
+- Two table scans, slower, waits for in-flight txns, can't run inside a txn block.
+- On failure it leaves an **INVALID** index (not "partial"!). Spot it with `\d table`, then `DROP INDEX CONCURRENTLY` + retry.
+
+### Column add / type change
+- PG11+ `ADD COLUMN ... DEFAULT <constant>` = metadata only (brief `ACCESS EXCLUSIVE`).
+- A volatile default (`random()`) or type change = **full table rewrite under lock**.
+
+### Adding constraints
+`ADD CONSTRAINT ... NOT VALID` (instant) then `VALIDATE CONSTRAINT` (scans, doesn't block writes).
+
+### Hot row
+`stock = stock - 1` on one product during a sale: all writers queue on one row lock.
+**Fix:** sharded counters, batching, queue.
+
+### Job queue
+Workers all lock the same first row → serialized (on release, Read Committed re-checks `WHERE` → status not pending anymore).
+**Fix:** `FOR UPDATE SKIP LOCKED` + partial index `ON jobs(id) WHERE status = 'pending'`.
+
+- **Design A:** keep the txn open while processing → crash = rollback = job back to pending automatically; but long open txn (bloat).
+- **Design B (common):** claim + commit fast:
+
+```sql
+UPDATE jobs SET status = 'running', locked_at = now(), worker = :me
+WHERE id = (SELECT id FROM jobs WHERE status = 'pending'
+            ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING *;
+```
+
+- Crash → stuck in `running` → reaper requeues `running AND locked_at < now() - interval '10 min'`; heartbeat for long jobs.
+- Both = **at-least-once** → jobs must be idempotent.
+
+### idle in transaction
+Holds locks **AND** pins the xmin horizon → `VACUUM` can't clean → bloat. Set `idle_in_transaction_session_timeout`.
+
+### FK column without index
+Every parent `DELETE` scans the child table. Postgres doesn't auto-index FK columns. **Index them.**
+
+## Debugging
+
+```sql
+SELECT pid, pg_blocking_pids(pid) AS blocked_by, state,
+       now() - xact_start AS txn_age, left(query, 60)
+FROM pg_stat_activity
+WHERE cardinality(pg_blocking_pids(pid)) > 0;
+```
+
+- **Kill:** `pg_cancel_backend(pid)` → if stuck, `pg_terminate_backend(pid)`.
+- **Settings:** `lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout`, `deadlock_timeout`, `log_lock_waits = on`.
+
+## psql repros to try
+
+**ALTER pile-up**
+1. A: `BEGIN; SELECT * FROM t LIMIT 1;` (no commit)
+2. B: `ALTER TABLE t ADD COLUMN x int;` → hangs
+3. C: `SELECT * FROM t;` → ALSO hangs
+4. A: `COMMIT;` → frees all
+
+**Row lock wait**
+1. A: `BEGIN; UPDATE t SET v = 1 WHERE id = 1;`
+2. B: same `UPDATE` → hangs
+3. C: `SELECT * FROM pg_locks WHERE NOT granted;`
+
+## My mock-interview results (2026-10-25)
+
+| Q | Score | Gap |
+|---|---|---|
+| CREATE INDEX on a big table | 8.5 | Say "INVALID index", not "partial" |
+| ALTER took the app down | 7 | ALTER was queued, not holding the lock; add prevention |
+| Transfer deadlock | 6 | Retry = handling; the real fix is lock ordering |
+| Job queue workers stuck | 6 | Explain why it was stuck + crash handling + idempotency |
+| FOR UPDATE vs Serializable | 7 | FOR UPDATE can't stop phantoms |
+
+**Pattern:** concepts right, answers incomplete. Always answer **what happened → why → fix → prevention / trade-off**.
+
+---
+
+## Claude's Ingest Note
+
+- **Summary:** MVCC removes only reader-writer blocking. Table locks (especially `ACCESS EXCLUSIVE` queueing), row locks, deadlock ordering and `SKIP LOCKED` queues are the production-critical parts.
+- **Potential links:** [[2026-10-25-postgres-isolation-levels]], systems-study (The Art of PostgreSQL), DDIA ch. 7
+- **Suggested next step:** run the psql repros; redo the 5 interview Qs using the 4-part answer format

@@ -1,0 +1,58 @@
+@using Experiment.TxVisualizer.Models
+
+<section class="session">
+    <header class="session-header">
+        <h2>@Session.Name</h2>
+        <div class="badges">
+            <span class="badge">pid @(Session.BackendPid?.ToString() ?? "—")</span>
+            <span class="badge state-@Session.State.ToString().ToLowerInvariant()">@StateLabel</span>
+            <span class="badge">@Session.IsolationLevel</span>
+            <span class="badge">txid @(Session.TxId?.ToString() ?? "—")</span>
+        </div>
+    </header>
+
+    <div class="query-bar">
+        <textarea @bind="sql" @bind:event="oninput" @onkeydown="OnKeyDown"
+                  placeholder="BEGIN; UPDATE accounts SET ... ;" spellcheck="false" rows="3"></textarea>
+        <button class="run" @onclick="RunAsync" disabled="@(string.IsNullOrWhiteSpace(sql) || running)"
+                title="Run (Ctrl+Enter)">
+            @(running ? "Running…" : "Run")
+        </button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SessionState Session { get; set; } = default!;
+    [Parameter] public EventCallback<string> OnRun { get; set; }
+
+    private string sql = "";
+    private bool running;
+
+    private string StateLabel => Session.State switch
+    {
+        TxState.InTransaction => "in transaction",
+        TxState.Failed => "tx aborted",
+        _ => "idle",
+    };
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && e.CtrlKey)
+            await RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        if (string.IsNullOrWhiteSpace(sql) || running) return;
+
+        running = true;
+        try
+        {
+            await OnRun.InvokeAsync(sql.Trim());
+        }
+        finally
+        {
+            running = false;
+        }
+    }
+}

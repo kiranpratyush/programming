@@ -1,0 +1,112 @@
+.board {
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr 1fr;
+    padding: 1rem;
+    gap: 1rem;
+    box-sizing: border-box;
+}
+
+.sessions,
+.inspectors {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.sessions > ::deep .session + .session,
+.inspector + .inspector {
+    border-left: 1px solid var(--border);
+}
+
+.timeline {
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.timeline .time,
+.timeline .who {
+    white-space: nowrap;
+    width: 1%;
+}
+
+.timeline .time { color: var(--muted); }
+.timeline .who { font-weight: 600; }
+.timeline .sql { white-space: pre-wrap; word-break: break-word; }
+
+.status {
+    display: inline-block;
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    background: var(--surface-2);
+    color: var(--muted);
+}
+
+.status-executed { background: var(--ok-bg); color: var(--ok); }
+.status-blocked { background: var(--warn-bg); color: var(--warn); }
+.status-error { background: var(--err-bg); color: var(--err); }
+
+.message {
+    margin-left: 0.5rem;
+    color: var(--muted);
+}
+
+.inspector {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+}
+
+.inspector h3,
+.timeline h3 {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    font-size: 0.95rem;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+}
+
+th, td {
+    text-align: left;
+    padding: 0.35rem 1rem;
+    border-bottom: 1px solid var(--border);
+}
+
+th {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+td.empty { color: var(--muted); font-family: inherit; }
+tr.waiting td { color: var(--warn); }
+tr.dead td { color: var(--muted); text-decoration: line-through; }
+
+@media (max-width: 800px) {
+    .board { height: auto; grid-template-rows: auto auto auto; }
+    .timeline { max-height: 50vh; }
+    .sessions, .inspectors { grid-template-columns: 1fr; }
+    .sessions > ::deep .session + .session,
+    .inspector + .inspector {
+        border-left: none;
+        border-top: 1px solid var(--border);
+    }
+}

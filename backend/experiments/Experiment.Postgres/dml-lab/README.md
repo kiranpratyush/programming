@@ -127,7 +127,7 @@ Things marked **(beyond the book)** come from the PostgreSQL docs. They fill gap
    a) `delete … where at < now() - interval '7 days'`, then `vacuum`, and check the table size (`pg_total_relation_size`) before and after;
    b) the swap: `create table … (like … including all)`, `insert … select`, `drop`, `alter … rename`, all in one transaction.
 3. **Break it:** while b) is running (put a `pg_sleep(20)` before `commit`), run `select count(*) from stagepass.audit_log` in session B. It blocks. In session C, find the `AccessExclusiveLock` in `pg_locks` joined with `pg_stat_activity`. Then write down when you would pick a) and when b).
-
+1. Due to MVCC nature using delete does not remove the tuples just updates it. If I can not use alter table , drop becuase of AccessExclusiveLock I can use delete but in other case can use the drop , alter with rename
 ## M6: Isolation and locking (36.1–36.3)
 
 Run `\set ON_ERROR_ROLLBACK off` in both sessions first (the book explains why).
