@@ -336,6 +336,8 @@ close()
 ```
 
 ## C# lab — TCP echo server
+Done with GO 
+Pending with C#
 
 Build:
 
@@ -620,7 +622,7 @@ Do not conclude that "UDP = faster TCP." They provide different semantics.
 ---
 
 # Stage 6 — DNS
-
+This part is completed with exercise
 ## Topics
 
 Learn:
