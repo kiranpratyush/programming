@@ -1,5 +1,7 @@
 # Lock lab notes
 
+> **2026-11-21 RESET:** the overall plan and priority order live in [`../../../RESET.md`](../../../RESET.md). Check it before resuming here.
+
 Write each prediction **before** the run. Don't edit it afterwards; add a "what actually happened" line under it instead.
 
 ## E0: Baseline
