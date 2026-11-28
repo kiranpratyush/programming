@@ -25,7 +25,7 @@ Mock interview (2026-10-25) pattern: **concepts right, answers incomplete.**
 
 ## Solid: refresh only, don't redo
 
-- SQL semantics: clause order, NULL / three-valued logic, DISTINCT ON, NOT EXISTS
+- SQL semantics: clause order, NULL / three-valued logic, DISTINCT ON, NOT EXISTS (done)
 - Indexing: B-tree, composite order, partial, covering, CONCURRENTLY / INVALID index
 - Isolation: RC / RR / SSI, write skew, 40001 retries, FOR UPDATE vs Serializable, phantoms
 - Lock theory: ACCESS EXCLUSIVE queueing, SKIP LOCKED queues, deadlock ordering
