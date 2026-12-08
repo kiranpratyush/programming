@@ -20,7 +20,7 @@ Run everything against the Postgres 18 container from `../compose.yaml` (`docker
    t3  A: commit;      -> B gets ERROR 40001
    ```
 3. **C# tools:** two console programs next to the web app: `StagePass.Bench` (M7) and `StagePass.CacheDaemon` (M10).
-4. **The log:** one session entry in `../../../postgres.md` per milestone with **prediction, proof, break it**, the same as in `network.md`.
+4. **The log:** one session entry in my Postgres log (`~/brain/sources/postgres-learning-log.md`) per milestone with **prediction, proof, break it**, the same as in my networking log (`~/brain/sources/backend-networking.md`).
 5. **The learning artifact:** one page, _"Why my 'interested' counter doesn't fall over"_. It follows one click from the HTTP request to the number on screen, and uses your own benchmark numbers. You write it; Claude reviews it and helps publish it.
 
 When you can't explain a step without notes, that step is not done.

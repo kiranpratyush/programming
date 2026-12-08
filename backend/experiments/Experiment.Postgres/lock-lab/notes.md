@@ -1,6 +1,6 @@
 # Lock lab notes
 
-> **2026-11-21 RESET:** the overall plan and priority order live in [`../../../RESET.md`](../../../RESET.md). Check it before resuming here.
+> **2026-11-21 RESET:** the overall plan and priority order live in the backend-track plan in my private notes (`~/brain/projects/backend-track.md`). Check it before resuming here.
 
 Write each prediction **before** the run. Don't edit it afterwards; add a "what actually happened" line under it instead.
 

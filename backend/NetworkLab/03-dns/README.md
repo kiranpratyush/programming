@@ -12,7 +12,7 @@ This builds on `../02-virtual-network/m5-build.sh` (the M5 network with internet
    - `ip netns exec ns-ha1 getent hosts hb1.lab.internal` → `10.10.0.66`
    - `ip netns exec ns-ha1 getent hosts example.com` → a real internet IP
    - `ip netns exec ns-ha1 traceroute 10.10.0.66` shows **router names**, not just IPs (reverse DNS)
-2. **The log:** a "DNS" session entry in `network.md` for each milestone, written in your own words: prediction, proof, break it.
+2. **The log:** a "DNS" session entry in my networking log (`~/brain/sources/backend-networking.md`) for each milestone, written in your own words: prediction, proof, break it.
 3. **The learning artifact:** one page, _"How a name becomes an address in my network"_. It follows one query from `ns-ha1` to the answer, step by step, using **your own captures** from this lab. You write the text. Claude reviews it and helps publish it as a page you can share.
 
 When you can't explain a step without notes, the step is not done.
@@ -161,7 +161,7 @@ Add the zone `0.10.10.in-addr.arpa` to `ns-auth` with PTR records for every inte
 | `ns-auth` + `lab.internal`      | A Route 53 private hosted zone, Kubernetes CoreDNS (`svc.cluster.local`)           |
 | delegation to `ns-auth-b`       | `dig +trace` of a real domain: the NS records at the `.com` level                  |
 
-- **Backend problem (from `network.md` Stage 6):** change the A record of `web` while a client keeps a pooled HTTP connection open. Does the client follow the change? Why? What does that mean for TTLs during a deployment?
+- **Backend problem (from my networking log (`~/brain/sources/backend-networking.md`) Stage 6):** change the A record of `web` while a client keeps a pooled HTTP connection open. Does the client follow the change? Why? What does that mean for TTLs during a deployment?
 
 ---
 

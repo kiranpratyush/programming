@@ -1,6 +1,6 @@
 # Next steps (resume file)
 
-> **2026-11-21 RESET:** the overall plan and priority order live in [`../../../RESET.md`](../../../RESET.md). Check it before resuming here.
+> **2026-11-21 RESET:** the overall plan and priority order live in the backend-track plan in my private notes (`~/brain/projects/backend-track.md`). Check it before resuming here.
 
 Started: 2026-10-21
 

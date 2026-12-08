@@ -1,6 +1,6 @@
 # Next steps (resume file)
 
-> **2026-11-21 RESET:** the overall plan and priority order live in [`../../RESET.md`](../../RESET.md). Check it before resuming here.
+> **2026-11-21 RESET:** the overall plan and priority order live in the backend-track plan in my private notes (`~/brain/projects/backend-track.md`). Check it before resuming here.
 
 Last update: 2026-10-09
 
@@ -25,10 +25,10 @@ Last update: 2026-10-09
    - Write the network address and broadcast address of each subnet.
 
 ## Close Phase B: next three steps (start here)
-Phase B in network.md: "Layer 3 in Linux → build containers by hand → compare with real Docker". Do these steps in this order.
+Phase B in my networking log: "Layer 3 in Linux → build containers by hand → compare with real Docker". Do these steps in this order.
 
 ### Step 1: write the log (one session)
-The log in `network.md` stops at Session 3. Write a Session 4 entry from memory, in your own words, for M1 to M5 and NAT. Then Claude checks it. Include:
+My networking log (`~/brain/sources/backend-networking.md`) stops at Session 3. Write a Session 4 entry from memory, in your own words, for M1 to M5 and NAT. Then Claude checks it. Include:
 - The netfilter hook diagram (PREROUTING, INPUT, FORWARD, OUTPUT, POSTROUTING).
 - How the routing decision chooses INPUT or FORWARD (local table, weak host model).
 - The conntrack states (NEW, ESTABLISHED, RELATED, INVALID). Why one ESTABLISHED,RELATED rule is enough for replies.
