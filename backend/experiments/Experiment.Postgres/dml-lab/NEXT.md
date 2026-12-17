@@ -9,8 +9,8 @@ Started: 2026-10-21
 | Milestone                                                  | Priority | State       |
 | ---------------------------------------------------------- | -------- | ----------- |
 | M0 model + schema                                          | Fast     | Done        |
-| M1 insert (+ bulk load timing)                             | Fast     | 1.1–1.4 done |
-| M2 update                                                  | Fast     |             |
+| M1 insert (+ bulk load timing)                             | Fast     | Done        |
+| M2 update                                                  | Fast     | Done        |
 | M3 delete                                                  | Fast     |             |
 | M4 tuples vs rows                                          | Fast     |             |
 | M5 truncate / keep a few                                   | Fast (5.1 only) |      |
