@@ -1,4 +1,6 @@
-## M0 1.
+## M0 
+### M0.1. Note: If an attribute can exist independently from the assumed keyed attribute, then that attribute does not belong in that same table.
+
 booking_id bigint primary key generated always as identity
 booked_on date
 booked_hour time
@@ -13,9 +15,9 @@ venue_capacity integer
 seats integer
 interested_count integer
 
-1NF: no duplicates, should not contain compound data types 
+1NF: Table should not contain any duplicates. All the attributes should be atomic (i.e no compound data types like Array and `JSON`) 
 I don't see any data types like JSON or Array is used here
-booked_on+booked_hour is split, I think it should be booked_timestamp of data type timestampz should be used.
+booked_on+booked_hour is split, I think it should be booked_at of data type `timestampz`  should be used.
 
 2NF : Here I don't see any partial dependencies.If there were a composite key (user_handle,event_title,booked_on,booked_hour):
 - user_bio,user_city : depends on user_handle only
@@ -34,10 +36,10 @@ booked_on+booked_hour is split, I think it should be booked_timestamp of data ty
 - If a user_bio is changed, It needs to be reflected in all the bookings that user has done.
 - Deletion anamoly: If all the bookings for a particular user is deleted,then the user cease to exist.
 
-M0 2.
+### M0.2.
 How to copy the CSV to the table
 \copy stagepass.venue from '/lab/data/venues.2026-08-01.csv' with csv header;
-2. Done
+2. Schema is implemented in `./sql/m00-schema.sql`
 3. Every member of a crew (bio contains #crew)
 follows every organizer in their own city
 4.

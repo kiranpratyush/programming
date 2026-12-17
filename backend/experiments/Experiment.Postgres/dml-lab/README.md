@@ -91,12 +91,12 @@ Things marked **(beyond the book)** come from the PostgreSQL docs. They fill gap
 
 ## M1: Insert (35.1, 35.2, 35.4)
 1. Insert one user with `default` for the key and `returning userid`. Then insert ~30 users with a **single** multi-row `values`. Give some of them bios like `'fan of #arijit'`, `'crew of #prateek'`, `'organizer'`. (Done)
-2. **Insert … select:** fill `follower` from the bios. "fan of #x" follows the user whose handle is `x`. Use `substring(bio from '…')` with a capture group, like the book. Run the `select` alone first and check it.
-3. **CTE + cross join:** every member of a crew (`bio ~ '#crew'`) follows **every** organizer in their own city. Write it as `with crew as (…) insert into … select … cross join …`.
-4. Insert 40 events by selecting from `venue` and `users`, not with hand-typed ids.
+2. **Insert … select:** fill `follower` from the bios. "fan of #x" follows the user whose handle is `x`. Use `substring(bio from '…')` with a capture group, like the book. Run the `select` alone first and check it. (Done)
+3. **CTE + cross join:** every member of a crew (`bio ~ '#crew'`) follows **every** organizer in their own city. Write it as `with crew as (…) insert into … select … cross join …`. (Done)
+4. Insert 40 events by selecting from `venue` and `users`, not with hand-typed ids. (Done)
 5. **Bulk load timing** (book tip: "consider using copy"). In C#, insert 100 000 bookings four ways and record the wall time for each:
    a) one `INSERT` per row in autocommit, b) one `INSERT` per row inside one transaction, c) multi-row `INSERT` of 1 000 rows per statement, d) `COPY` via Npgsql `BeginBinaryImport`.
-   Before you run it, **predict** the ranking and the order of magnitude. Explain the gap between a) and b) in terms of WAL flushes at commit.
+   Before you run it, **predict** the ranking and the order of magnitude. Explain the gap between a) and b) in terms of WAL flushes at commit. (Done: a 315 529 ms, b 27 078 ms, c 2 710 ms, d 1 988 ms)
 
 ## M2: Update (35.3)
 

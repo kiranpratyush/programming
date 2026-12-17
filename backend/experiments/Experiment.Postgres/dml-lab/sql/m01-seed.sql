@@ -1,9 +1,9 @@
 begin;
-\copy stagepass.venue from '/lab/data/venues.2026-08-01.csv' with csv header
+\copy stagepass.venue from '/dml-lab/data/venues.2026-08-01.csv' with csv header
 INSERT INTO stagepass.users(userid,handle,display_name,bio,city)
 VALUES(default,'kiran_pratyush','Pratyush Kiran Rout',
 'organizer','Bengaluru'
-) RETURNING userid;
+) ON CONFLICT DO NOTHING RETURNING userid;
 
 INSERT INTO stagepass.users (handle, display_name, bio, city)
 VALUES
