@@ -101,9 +101,9 @@ Things marked **(beyond the book)** come from the PostgreSQL docs. They fill gap
 ## M2: Update (35.3)
 
 1. In an explicit transaction, set one user's `display_name` using **both** the surrogate key and the natural value (`where userid = :id and handle = :handle`), with `returning *`. Then `rollback`, and do it again with `commit`. (Done)
-2. **Break it:** in session B, rename that handle and commit. Then run A's update again. It reports `UPDATE 0`. Write down why that result is a feature.
-3. A set-based update that uses existing data: every user without a `display_name` gets one derived from `handle` (for example `arijit_singh` → `Arijit Singh`, using `initcap` and `replace`, or `case` + `substring`). Use `returning` to check it. *(PG 18 bonus: try `returning old.display_name, new.display_name` to see both before and after values in one statement.)*
-4. **(beyond the book)** `update … from`: raise `venue.capacity` by 10% for venues that host more than 3 events, with a join to an aggregated subquery. Compare it with the `update … from batch` you will write in M11.
+2. **Break it:** in session B, rename that handle and commit. Then run A's update again. It reports `UPDATE 0`. Write down why that result is a feature.(Done)
+3. A set-based update that uses existing data: every user without a `display_name` gets one derived from `handle` (for example `arijit_singh` → `Arijit Singh`, using `initcap` and `replace`, or `case` + `substring`). Use `returning` to check it. *(PG 18 bonus: try `returning old.display_name, new.display_name` to see both before and after values in one statement.)* (DONE)
+4. **(beyond the book)** `update … from`: raise `venue.capacity` by 10% for venues that host more than 3 events, with a join to an aggregated subquery. Compare it with the `update … from batch` you will write in M11.(DONE)
 
 ## M3: Delete (35.5)
 
