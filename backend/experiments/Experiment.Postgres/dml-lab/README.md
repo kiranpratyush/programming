@@ -102,7 +102,7 @@ Things marked **(beyond the book)** come from the PostgreSQL docs. They fill gap
 
 1. In an explicit transaction, set one user's `display_name` using **both** the surrogate key and the natural value (`where userid = :id and handle = :handle`), with `returning *`. Then `rollback`, and do it again with `commit`. (Done)
 2. **Break it:** in session B, rename that handle and commit. Then run A's update again. It reports `UPDATE 0`. Write down why that result is a feature.
-3. A set-based update that uses existing data: every user without a `display_name` gets one derived from `handle` (for example `arijit_singh` → `Arijit Singh`, using `initcap` and `replace`, or `case` + `substring`). Use `returning` to check it.
+3. A set-based update that uses existing data: every user without a `display_name` gets one derived from `handle` (for example `arijit_singh` → `Arijit Singh`, using `initcap` and `replace`, or `case` + `substring`). Use `returning` to check it. *(PG 18 bonus: try `returning old.display_name, new.display_name` to see both before and after values in one statement.)*
 4. **(beyond the book)** `update … from`: raise `venue.capacity` by 10% for venues that host more than 3 events, with a join to an aggregated subquery. Compare it with the `update … from batch` you will write in M11.
 
 ## M3: Delete (35.5)
@@ -111,13 +111,14 @@ Things marked **(beyond the book)** come from the PostgreSQL docs. They fill gap
 2. Delete **all** users that have no bookings, no events and no followers, as a **data-modifying CTE** that returns a one-row summary: `min(userid), max(userid), count(*), array_agg(handle)`. From now on, this is your default pattern for any interactive delete.
 3. **(beyond the book)** the same thing written as `delete … using …` (the join form that the book only points to in the docs).
 4. **Break it:** try to delete a user who organises an event. Read the FK error, then decide: `on delete restrict`, `cascade` or `set null`? Write the reason in the log.
+5. **(beyond the book) Unindexed FK delete trap:** inside a rolled-back transaction, `drop index stagepass.booking_eventid;` and run `explain analyze delete from stagepass.event where eventid = 1;` (after M1.5 or with some bookings). Notice Postgres does a sequential scan on `booking` to verify the FK constraint. That is why FK columns need explicit indexes.
 
 ## M4: Tuples vs rows (35.6)
 
 1. `select ctid, xmin, xmax, * from stagepass.event where eventid = 1;`
 2. Session A: `begin; update event set title = title || '!' where eventid = 1;` Do not commit yet.
    Session B: run the same select. **Predict** before you look: which `ctid`/`xmin`/`xmax` does B see? Then commit A and look again.
-3. Update the same row 10 times, then check `n_dead_tup` in `pg_stat_user_tables`. Run `vacuum (verbose) stagepass.event;` and read the output.
+3. Update the same row 10 times, then check `n_dead_tup`, `n_tup_upd`, and `n_tup_hot_upd` in `pg_stat_user_tables`. Run `vacuum (verbose) stagepass.event;` and read the output. Compare `n_tup_hot_upd` when updating an unindexed column (`title` or `interested`) vs an indexed column (`venueid` or `organizer`) — this is a **HOT (Heap-Only Tuple)** update, and it explains why updating indexed columns causes index bloat.
 4. In one sentence of your own words: what is the difference between a **row** and a **tuple**?
 
 ## M5: Truncate and keep a few (35.7, 35.8)
@@ -126,8 +127,8 @@ Things marked **(beyond the book)** come from the PostgreSQL docs. They fill gap
 2. Create `stagepass.audit_log(id, at timestamptz, payload jsonb)` with 2 000 000 rows spread over 90 days (`generate_series`). Keep only the last 7 days, in two ways, timing each one:
    a) `delete … where at < now() - interval '7 days'`, then `vacuum`, and check the table size (`pg_total_relation_size`) before and after;
    b) the swap: `create table … (like … including all)`, `insert … select`, `drop`, `alter … rename`, all in one transaction.
-3. **Break it:** while b) is running (put a `pg_sleep(20)` before `commit`), run `select count(*) from stagepass.audit_log` in session B. It blocks. In session C, find the `AccessExclusiveLock` in `pg_locks` joined with `pg_stat_activity`. Then write down when you would pick a) and when b).
-1. Due to MVCC nature using delete does not remove the tuples just updates it. If I can not use alter table , drop becuase of AccessExclusiveLock I can use delete but in other case can use the drop , alter with rename
+3. **Break it:** while b) is running (put a `pg_sleep(20)` before `commit`), run `select count(*) from stagepass.audit_log` in session B. It blocks. In session C, find the `AccessExclusiveLock` in `pg_locks` joined with `pg_stat_activity`. Then write down when you would pick a) and when b). *(If you already ran `E4: TRUNCATE vs DELETE` in `../lock-lab`, reuse those notes instead of repeating.)*
+
 ## M6: Isolation and locking (36.1–36.3)
 
 Run `\set ON_ERROR_ROLLBACK off` in both sessions first (the book explains why).
@@ -141,7 +142,7 @@ Run `\set ON_ERROR_ROLLBACK off` in both sessions first (the book explains why).
    `select coalesce(sum(seats),0) from booking where eventid = 1` → see 8 → `insert … seats = 2` → commit.
    Under `repeatable read` both commit and the event is **overbooked**. Under `serializable` one of them gets `40001`. Explain why RR can't catch this but SSI can.
 7. **Retry loop:** in C#, write a `BookSeats(eventId, userId, seats)` that runs at `Serializable`. It catches `PostgresException` with `SqlState == "40001"` and retries up to 5 times with jitter. Fire 50 parallel bookings at a capacity-10 event. Prove that `sum(seats) <= capacity` every time.
-8. **(beyond the book)** do step 6 again with `select … for update` on the venue row at `read committed`, which gives the same safety with a different cost. Which would you pick for a ticketing app?
+8. **(beyond the book)** do step 6 again with `select … for update` (or `for no key update`) on the **`event`** row at `read committed`, which gives the same safety with a different cost. Why lock `event` rather than `venue`? (Locking `venue` would serialize bookings across *different* events sharing that venue.) Also check the difference between `for update` and `for no key update` when child tables hold `for key share` locks via foreign keys. Which approach (SSI vs row lock) would you pick for a ticketing app?
 
 ## M7: Model for concurrency and benchmark it (36.4–36.5)
 
@@ -190,12 +191,12 @@ All of these are `begin; … rollback;` scripts, the way the book develops trigg
 5. **`StagePass.CacheDaemon`** (C#, Npgsql). It must do these steps **in this order**:
    1. connect and `LISTEN "stagepass.reaction"`;
    2. reset the in-memory cache from `stagepass.event_with_counters` (the single source of truth);
-   3. handle `conn.Notification` events as they arrive (`await conn.WaitAsync(ct)` in a loop) and update a `Dictionary<long, Counter>`;
-   4. every 5 s, materialize the dirty entries into `spcache.counters` with **one** query: `json_each($1)` + `json_populate_record(null::spcache.counters, value)` + `insert … on conflict do update set interested = counters.interested + excluded.interested`.
+   3. handle `conn.Notification` events as they arrive (`await conn.WaitAsync(ct)` in a loop) and update a `Dictionary<long, Counter>` of current totals (or a separate pending-deltas map);
+   4. every 5 s, materialize the dirty entries into `spcache.counters` with **one** query: `json_each($1)` + `json_populate_record(null::spcache.counters, value)` + `insert … on conflict (eventid) do update`. **Watch the math:** if you flush *totals* from the dictionary, overwrite (`set interested = excluded.interested`); if you flush *deltas* (clearing the delta map on flush), add (`set interested = counters.interested + excluded.interested`). Mixing totals with `+ excluded` will double-count on every flush.
 
    Log lines like the book's Go daemon (`Cache initialized with N entries`, `Received event …`, `Materializing N events`).
 6. **Break it:** stop the daemon, run the bench, then start the daemon again. Prove that the counters are still correct, and explain why steps (1) before (2) matter: what is lost if you reset first and listen second?
-7. In `learning.md`, say why `listen`/`notify` is fine for a cache and **not** fine for a job queue. **(beyond the book)** sketch a queue with `select … for update skip locked` instead.
+7. In `learning.md`, say why `listen`/`notify` is fine for a cache and **not** fine for a job queue. **(beyond the book)** build a small job-queue experiment using `select … for update skip locked` (two concurrent workers claiming jobs from a `stagepass.job` table without double-processing or blocking each other).
 
 ## M11: Batch update from partner CSVs (40)
 
@@ -212,8 +213,9 @@ The venue partner sends a **full snapshot** every month, not a diff: `data/venue
 4. Run the script a second time with the same file. It should report `0 | 0`. That is the point of the row comparison.
 5. **Break it:** two sessions apply October at the same time (put `select pg_sleep(10);` between the CTE query and `commit`). One gets `duplicate key value violates unique constraint "venue_pkey"`. Explain it in terms of snapshots.
 6. Fix A: `lock table stagepass.venue in share row exclusive mode;` at the start. Re-run the race and write down what the second session does now.
-7. Fix B: remove the lock and add `on conflict (venueid) do nothing` to `ins`. Re-run the race. What do the two sessions' counts add up to?
+7. Fix B: remove the lock and add `on conflict (venueid) do nothing` to `ins`. Re-run the race. What do the two sessions' counts add up to? Also verify three common `on conflict` gotchas in `psql`: (a) `do nothing` returns *no row* in `returning` for skipped rows, (b) `do nothing` still burns `identity`/`serial` sequence values on tables with generated keys, and (c) partial unique indexes work as conflict targets (`on conflict (col) where ...`).
 8. **(beyond the book)** venues missing from the new snapshot: add a third CTE that soft-deletes them (`closed_at`). Is that safe if the partner sends a truncated file? Add a guard.
+9. **(beyond the book — Postgres 17/18)** rewrite the entire venue sync (update, insert, and soft-delete) as a single `merge into stagepass.venue using batch ... when matched and (...) is distinct from (...) then update ... when not matched then insert ... when not matched by source then update set closed_at = now() returning merge_action(), venueid`. Compare its concurrency behavior under the two-session race against `on conflict`.
 
 ## M12: Production failure modes (beyond the book)
 
@@ -225,7 +227,7 @@ The book teaches what Postgres guarantees. This milestone covers what goes wrong
    - Leave session A `idle in transaction` and find it in `pg_stat_activity`. Then set `idle_in_transaction_session_timeout` and watch Postgres kill it. Why is a forgotten open transaction worse than a slow query? (Think back to M4: vacuum.)
 2. **Deadlocks.** Two sessions transfer seats between two bookings in opposite order (A: lock booking 1 then 2; B: lock 2 then 1). Get `ERROR: deadlock detected` (`40P01`) and read the `DETAIL` lines. Fix it by **always locking in a fixed order** (`order by bookingid … for update`). Then prove the fix with 50 parallel transfers in C#. Should your M6.7 retry loop also retry on `40P01`?
 3. **Optimistic concurrency in EF Core.** Map `event` to an EF Core entity and use Postgres's `xmin` system column as the concurrency token (`.IsRowVersion()` with Npgsql's EF provider). Two `DbContext`s load the same event, both change `title`, both `SaveChanges()`. Catch `DbUpdateConcurrencyException`. Look at the SQL that EF generates (`where eventid = @p and xmin = @p`). This is M2's "double check" key, done automatically. When is optimistic (this) better than pessimistic (`for update`, M6.8)?
-4. **Migrations on a busy table.** While `StagePass.Bench` is inserting into `reaction`:
+4. **Migrations on a busy table.** *(Note: `../lock-lab` already covers `ALTER TABLE` lock queues and `lock_timeout` — reuse those notes if done.)* While `StagePass.Bench` is inserting into `reaction`:
    - `create index on reaction (userid)` blocks the writers. Show the lock in `pg_locks`. Then use `create index concurrently` and show that the writers keep going. Why can't `concurrently` run inside `begin … commit`?
    - Add a `not null` column with a default (fast since PG 11, so check why). Then add a `check` constraint the safe way: `add constraint … not valid`, then `validate constraint` in a separate step. Compare the locks each step takes.
 5. **Connection pooling.** Add PgBouncer (in `transaction` pool mode) to `compose.yaml` and point the bench at it.

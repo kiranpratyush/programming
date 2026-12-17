@@ -26,7 +26,7 @@ Started: 2026-10-21
 
 ## Next session: finish M1, then M2–M5 in one go
 
-1. Add `\copy` of August venues and `select setseed(0.42);` to `m01-seed.sql`, reset, and check: 20 followers, 40 events.
+1. Add `select setseed(0.42);` to `m01-seed.sql` (`\copy` of August venues is already in place), reset, and check: 20 followers, 40 events.
 2. M1.5: write your predicted seconds for a/b/c/d in `learning.md` (measure round trip with `\timing` and flush rate with `pg_test_fsync` first), then write the C# bulk-load benchmark.
 3. M2–M5 (Fast): one script each, short log entries. Skip M5.2b–5.3.
 4. Then start M6, the first Core milestone. Take your time there.

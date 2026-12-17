@@ -5,11 +5,14 @@ services:
     container_name: postgres-dev
     environment:
       POSTGRES_PASSWORD: hello
+      POSTGRES_USER: hello
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
-      - ./dml-lab:/lab:ro
+      - ./dml-lab:/dml-lab:ro
+      - ./database:/database:ro
+      - ./lock-lab:/lock-lab:ro
 volumes:
   postgres_data:
   
