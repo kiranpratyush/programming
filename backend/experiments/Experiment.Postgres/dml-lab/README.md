@@ -107,10 +107,16 @@ Things marked **(beyond the book)** come from the PostgreSQL docs. They fill gap
 
 ## M3: Delete (35.5)
 
-1. Insert 6 test users by mistake ("users from another app"). Delete one with `where userid = … and handle = …` and `returning *`, inside `begin … commit`.
-2. Delete **all** users that have no bookings, no events and no followers, as a **data-modifying CTE** that returns a one-row summary: `min(userid), max(userid), count(*), array_agg(handle)`. From now on, this is your default pattern for any interactive delete.
-3. **(beyond the book)** the same thing written as `delete … using …` (the join form that the book only points to in the docs).
-4. **Break it:** try to delete a user who organises an event. Read the FK error, then decide: `on delete restrict`, `cascade` or `set null`? Write the reason in the log.
+1. Insert 6 test users by mistake ("users from another app"). Delete one with `where userid = … and handle = …` and `returning *`, inside `begin … commit`.(DONE)
+2. Delete **all** users that have no bookings, no events and no followers, as a **data-modifying CTE** that returns a one-row summary: `min(userid), max(userid), count(*), array_agg(handle)`. From now on, this is your default pattern for any interactive delete. (Statement:
+
+WITH deleted as (
+delete from stagepass.users u where not exists (select 1 from stagepass.booking b where b.userid=u.userid)
+and not exists (select 1 from stagepass.event e where e.organizer = u.userid)...
+returning *
+)) ()
+3. **(beyond the book)** the same thing written as `delete … using …` (the join form that the book only points to in the docs). (Delete using let's reference another table)
+4. **Break it:** try to delete a user who organises an event. Read the FK error, then decide: `on delete restrict`, `cascade` or `set null`? Write the reason in the log. (Cascade deletes the associated row also, set null sets that column with null, if there is no constraint that the column can not contain not null.)
 5. **(beyond the book) Unindexed FK delete trap:** inside a rolled-back transaction, `drop index stagepass.booking_eventid;` and run `explain analyze delete from stagepass.event where eventid = 1;` (after M1.5 or with some bookings). Notice Postgres does a sequential scan on `booking` to verify the FK constraint. That is why FK columns need explicit indexes.
 
 ## M4: Tuples vs rows (35.6)
