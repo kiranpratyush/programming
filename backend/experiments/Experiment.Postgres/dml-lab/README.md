@@ -122,14 +122,54 @@ returning *
 ## M4: Tuples vs rows (35.6)
 
 1. `select ctid, xmin, xmax, * from stagepass.event where eventid = 1;`
+- A **tuple** is one physical version of a row; `ctid` = (page, offset) is where it sits. One logical row can have many tuples over time.
+- `xmin`: txid that created the tuple. `xmax`: txid that deleted/updated it (0 = still current).
+- UPDATE writes a new tuple and sets the old one's `xmax`. DELETE only sets `xmax`; no new tuple.
 2. Session A: `begin; update event set title = title || '!' where eventid = 1;` Do not commit yet.
    Session B: run the same select. **Predict** before you look: which `ctid`/`xmin`/`xmax` does B see? Then commit A and look again.
+- A (uncommitted) sees its own new tuple: new `ctid`, `xmin` = A's txid, `xmax` = 0.
+- B sees the old tuple, old `ctid`/`xmin`, but `xmax` = A's txid. A writes `xmax` on the old tuple immediately; B checks that A hasn't committed and still treats the tuple as live.
+- After A commits, B's next statement takes a fresh snapshot (Read Committed) and sees the new tuple.
+
 3. Update the same row 10 times, then check `n_dead_tup`, `n_tup_upd`, and `n_tup_hot_upd` in `pg_stat_user_tables`. Run `vacuum (verbose) stagepass.event;` and read the output. Compare `n_tup_hot_upd` when updating an unindexed column (`title` or `interested`) vs an indexed column (`venueid` or `organizer`) — this is a **HOT (Heap-Only Tuple)** update, and it explains why updating indexed columns causes index bloat.
+- `n_tup_upd` counts all updates; `n_tup_hot_upd` counts the HOT ones (a subset); `n_dead_tup` estimates dead tuples waiting for vacuum.
+- Index entries point at a `ctid`. Every update makes a new tuple at a new `ctid`, so normally every index needs a new entry.
+- HOT needs: no indexed column changed AND room on the same page. Then the new tuple is chained from the old one on the same page, indexes keep pointing at the old `ctid` and follow the chain: **no index entries are written**.
+- Updating `title`: HOT, `n_tup_hot_upd` goes up, indexes unchanged.
+- Updating `venueid`: not HOT. **Every** index (pkey, venueid, organizer) gets a new entry and the old entries become dead. That's index bloat.
+- `vacuum` removes dead tuples (`n_dead_tup` goes to 0) and dead index entries.
+- HOT chains can also be pruned on page access without vacuum, so `n_dead_tup` may drop after a plain `select`.
+- `n_tup_hot_upd / n_tup_upd` = share of updates that skipped index writes. Low ratio = index write amplification and index bloat pressure. Note: non-HOT ≠ "indexed column changed" only; an unindexed update also goes non-HOT if the page is full (fix: lower `fillfactor`, e.g. 90).
+- The ratio is a hint, not a bloat measurement. Measure bloat directly with `n_dead_tup` vs `n_live_tup`, or the `pgstattuple` extension.
+
+```sql
+select relname, n_tup_upd, n_tup_hot_upd,
+       round(100.0 * n_tup_hot_upd / nullif(n_tup_upd, 0), 1) as hot_pct,
+       n_live_tup, n_dead_tup, last_vacuum, last_autovacuum
+from pg_stat_user_tables
+where schemaname = 'stagepass';
+```
+
+### Can I run vacuum anytime? Does it block?
+- Plain `VACUUM` takes a `SHARE UPDATE EXCLUSIVE` lock: **SELECT/INSERT/UPDATE/DELETE keep running**. It blocks only DDL (`ALTER TABLE`, `CREATE INDEX CONCURRENTLY`), and another vacuum/analyze on the same table.
+- Its cost is I/O and CPU, throttled by `vacuum_cost_delay`/`vacuum_cost_limit` (autovacuum is throttled by default; manual vacuum is not).
+- One catch: at the end it may truncate empty pages at the end of the file, which briefly takes an `ACCESS EXCLUSIVE` lock. Avoid with `vacuum (truncate false)`.
+- Plain vacuum marks space reusable inside the table; it does **not** shrink the file. `VACUUM FULL` rewrites the table and shrinks it, but takes `ACCESS EXCLUSIVE`: **blocks all reads and writes**. Not for live production (use `pg_repack` instead).
+- Vacuum can't remove tuples that an open transaction might still see. A long-running or idle-in-transaction session holds back cleanup on every table; check `pg_stat_activity` for old `xact_start`.
+
+### Does it help in production?
+- Autovacuum already does this automatically; it starts when dead tuples exceed `autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor * n_live_tup` (50 + 20% by default).
+- Manual `vacuum (analyze)` helps after a big batch update/delete, so space is reusable and stats are fresh straight away.
+- For hot, update-heavy tables, tune autovacuum per table instead of running it by hand: `alter table … set (autovacuum_vacuum_scale_factor = 0.02);`.
+- Watch `n_dead_tup` and `last_autovacuum`: if dead tuples keep growing and autovacuum never finishes, look for long transactions first.
+
 4. In one sentence of your own words: what is the difference between a **row** and a **tuple**?
+- A row is the logical record a query returns; a tuple is one physical, versioned copy of it on disk. Updates create new tuples for the same row.
 
 ## M5: Truncate and keep a few (35.7, 35.8)
 
 1. Run the book's experiment: `count(*)`, then `begin; truncate …; rollback;`, then `count(*)` again. Truncate is DDL and still MVCC-safe.
+-  With truncate and rollback data comes back.
 2. Create `stagepass.audit_log(id, at timestamptz, payload jsonb)` with 2 000 000 rows spread over 90 days (`generate_series`). Keep only the last 7 days, in two ways, timing each one:
    a) `delete … where at < now() - interval '7 days'`, then `vacuum`, and check the table size (`pg_total_relation_size`) before and after;
    b) the swap: `create table … (like … including all)`, `insert … select`, `drop`, `alter … rename`, all in one transaction.
