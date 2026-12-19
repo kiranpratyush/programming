@@ -11,7 +11,14 @@ string connectionString =
     ?? throw new InvalidOperationException("Postgres connection string is missing");
 builder.Services.AddNpgsqlDataSource(connectionString);
 builder.Services.AddSingleton<DmlInsert>();
+builder.Services.AddSingleton<DmlConcurrency>();
 var app = builder.Build();
+if (args.Contains("m6-retry"))
+{
+    // dotnet run -- m6-retry
+    await app.Services.GetRequiredService<DmlConcurrency>().RunParallelBookingTest();
+    return;
+}
 await app.Services.GetRequiredService<DmlInsert>().NpgSqlBinaryImport();
 
 app.MapGet("/", () => "Hello World!");

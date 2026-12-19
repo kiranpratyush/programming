@@ -174,21 +174,22 @@ where schemaname = 'stagepass';
    a) `delete … where at < now() - interval '7 days'`, then `vacuum`, and check the table size (`pg_total_relation_size`) before and after;
    b) the swap: `create table … (like … including all)`, `insert … select`, `drop`, `alter … rename`, all in one transaction.
 3. **Break it:** while b) is running (put a `pg_sleep(20)` before `commit`), run `select count(*) from stagepass.audit_log` in session B. It blocks. In session C, find the `AccessExclusiveLock` in `pg_locks` joined with `pg_stat_activity`. Then write down when you would pick a) and when b). *(If you already ran `E4: TRUNCATE vs DELETE` in `../lock-lab`, reuse those notes instead of repeating.)*
+**DONE**
 
 ## M6: Isolation and locking (36.1–36.3)
 
 Run `\set ON_ERROR_ROLLBACK off` in both sessions first (the book explains why).
 
-1. **Read committed, same row:** A and B both run `update event set interested = interested + 1 where eventid = 1 returning interested;`. A holds its transaction open, B blocks, A commits. What does B return? Was any increment lost?
-2. **Repeatable read, same row:** repeat with `start transaction isolation level repeatable read;`. Get `ERROR: could not serialize access due to concurrent update`, then type `commit;` and see `ROLLBACK`.
-3. **Serializable:** repeat step 2. The error message is the same.
-4. **Non-repeatable read:** A runs `select interested … ` twice. Between the two, B updates and commits. Do it under `read committed`, then under `repeatable read`.
-5. **Phantom read** is not possible in Postgres at RR. Show it: A counts bookings for event 1 twice, while B inserts a booking in between.
+1. **Read committed, same row:** A and B both run `update event set interested = interested + 1 where eventid = 1 returning interested;`. A holds its transaction open, B blocks, A commits. What does B return? Was any increment lost?(DONE: No increment lost)
+2. **Repeatable read, same row:** repeat with `start transaction isolation level repeatable read;`. Get `ERROR: could not serialize access due to concurrent update`, then type `commit;` and see `ROLLBACK`.(Done)
+3. **Serializable:** repeat step 2. The error message is the same. (Done)
+4. **Non-repeatable read:** A runs `select interested … ` twice. Between the two, B updates and commits. Do it under `read committed`, then under `repeatable read`. (Under read committed snapshot is taken at the beginning of the query , while in case of repeatable read snapshot is taken at the beginning of the first query)
+5. **Phantom read** is not possible in Postgres at RR. Show it: A counts bookings for event 1 twice, while B inserts a booking in between.(In case of repeatable read snapshot is taken at the beginning of the first query so the result of a read query remains same)
 6. **Write skew (beyond the book: this is what SSI is for):** give event 1 a venue with `capacity = 10`. A and B each run
    `select coalesce(sum(seats),0) from booking where eventid = 1` → see 8 → `insert … seats = 2` → commit.
-   Under `repeatable read` both commit and the event is **overbooked**. Under `serializable` one of them gets `40001`. Explain why RR can't catch this but SSI can.
+   Under `repeatable read` both commit and the event is **overbooked**. Under `serializable` one of them gets `40001`. Explain why RR can't catch this but SSI can. (DONE)
 7. **Retry loop:** in C#, write a `BookSeats(eventId, userId, seats)` that runs at `Serializable`. It catches `PostgresException` with `SqlState == "40001"` and retries up to 5 times with jitter. Fire 50 parallel bookings at a capacity-10 event. Prove that `sum(seats) <= capacity` every time.
-8. **(beyond the book)** do step 6 again with `select … for update` (or `for no key update`) on the **`event`** row at `read committed`, which gives the same safety with a different cost. Why lock `event` rather than `venue`? (Locking `venue` would serialize bookings across *different* events sharing that venue.) Also check the difference between `for update` and `for no key update` when child tables hold `for key share` locks via foreign keys. Which approach (SSI vs row lock) would you pick for a ticketing app?
+8. **(beyond the book)** do step 6 again with `select … for update` (or `for no key update`) on the **`event`** row at `read committed`, which gives the same safety with a different cost. Why lock `event` rather than `venue`? (Locking `venue` would serialize bookings across *different* events sharing that venue.) Also check the difference between `for update` and `for no key update` when child tables hold `for key share` locks via foreign keys. Which approach (SSI vs row lock) would you pick for a ticketing app? (DONE)
 
 ## M7: Model for concurrency and benchmark it (36.4–36.5)
 
