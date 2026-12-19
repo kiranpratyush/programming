@@ -14,7 +14,7 @@ Started: 2026-10-21
 | M3 delete                                                  | Fast     |             |
 | M4 tuples vs rows                                          | Fast     |             |
 | M5 truncate / keep a few                                   | Fast (5.1 only) |      |
-| M6 isolation + locking (+ retry loop)                      | **Core** |             |
+| M6 isolation + locking (+ retry loop)                      | **Core** | Done        |
 | M7 model for concurrency + `StagePass.Bench`               | **Core** |             |
 | M8 views + materialized views                              | Medium   |             |
 | M9 triggers (race + fix)                                   | Medium   |             |
